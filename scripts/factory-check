@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Factory's own pre-push check. Usage: factory-check <base> <tip>
+# Self-sync vendors from HEAD, so commit source changes (and the vendored copies) before running it.
+set -euo pipefail
+
+[ $# -eq 2 ] || { echo "usage: factory-check <base> <tip>" >&2; exit 2; }
+cd "$(git rev-parse --show-toplevel)"
+
+# The self-sync step rewrites the vendored copies and then restores them, which would destroy uncommitted edits.
+# .claude/settings.local.json is per-machine and never vendored.
+paths=(.claude .githooks ':!.claude/settings.local.json')
+dirty="$(git status --porcelain --untracked-files=all -- "${paths[@]}")"
+if [ -n "$dirty" ]; then
+  printf '%s\n' "$dirty" >&2
+  echo "factory-check: .claude or .githooks has uncommitted changes (listed above); commit or stash them first" >&2
+  exit 1
+fi
+
+bash tests/run.sh
+bin/factory-gitleaks "$1" "$2"
+# The header and lock carry the sha they were synced from, which can never be the commit that holds them: ignore it.
+bin/factory-sync --source . --ref HEAD
+rc=0
+git diff --exit-code -I 'generated from StationBreak/Factory@' -- "${paths[@]}" ':!.claude/factory.lock' || rc=$?
+# Untracked files are new source files that were never vendored (the tree was clean before the sync).
+if [ -n "$(git status --porcelain --untracked-files=all -- "${paths[@]}" | grep '^??' || true)" ]; then
+  git status --porcelain --untracked-files=all -- "${paths[@]}" | grep '^??' >&2 || true
+  rc=1
+fi
+git checkout -q -- "${paths[@]}"
+git clean -fdq -- "${paths[@]}"
+[ "$rc" -eq 0 ] || { echo "factory-check: vendored copies are stale; run bin/factory-sync --source . and commit" >&2; exit 1; }
+bin/factory-sync --check

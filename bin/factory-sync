@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Vendors Factory files into the product repo (run from its root) with a header and a lock.
+# Usage: factory-sync [--source <factory-dir>] [--ref <rev>]   (no --source: $FACTORY_SOURCE, else clone of main)
+#        factory-sync --check                                  (re-hash the lock; no network)
+set -euo pipefail
+
+usage() { echo "usage: factory-sync [--source <factory-dir>] [--ref <rev>] | --check" >&2; exit 2; }
+
+source_dir="" ref="" check_only=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --source) [ $# -ge 2 ] || usage; source_dir="$2"; shift 2 ;;
+    --ref) [ $# -ge 2 ] || usage; ref="$2"; shift 2 ;;
+    --check) check_only=1; shift ;;
+    *) usage ;;
+  esac
+done
+
+top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -z "$top" ] || [ "$top" != "$(pwd -P)" ]; then
+  echo "factory-sync: run it from the top level of a git repository" >&2
+  exit 2
+fi
+
+lock=".claude/factory.lock"
+config=".claude/factory.config"
+
+# True for a relative path under .claude/ or .githooks/ with no .. component (lock paths are untrusted).
+safe_path() {
+  case "$1" in .claude/* | .githooks/*) ;; *) return 1 ;; esac
+  case "/$1/" in */../*) return 1 ;; esac
+}
+
+# Prints the values of <key> from the config: one "key value" per line, # comments, unknown keys ignored.
+config_values() {
+  [ -f "$config" ] || return 0
+  awk -v k="$1" '{ sub(/\r$/, "") } $1 == k { sub(/^[^ \t]+[ \t]+/, ""); sub(/[ \t]+$/, ""); print }' "$config"
+}
+
+if [ "$check_only" -eq 1 ]; then
+  [ -f "$lock" ] || { echo "no $lock" >&2; exit 1; }
+  bad=0
+  while IFS= read -r line; do
+    want="${line%%  *}" path="${line#*  }"
+    if ! safe_path "$path"; then echo "invalid: $path"; bad=1
+    elif [ ! -f "$path" ]; then echo "missing: $path"; bad=1
+    elif [ "$(sha256sum -- "$path" | cut -d' ' -f1)" != "$want" ]; then echo "changed: $path"; bad=1; fi
+  done < <(tail -n +2 "$lock")
+  exit "$bad"
+fi
+
+rm -f "$lock.new"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+[ -n "$source_dir" ] || source_dir="${FACTORY_SOURCE:-}"
+if [ -z "$source_dir" ]; then
+  source_dir="$tmp/factory"
+  git clone -q --depth 1 --branch "${ref:-main}" https://github.com/StationBreak/Factory.git "$source_dir"
+  ref=""
+fi
+rev="${ref:-HEAD}"
+sha="$(git -C "$source_dir" rev-parse --verify "$rev^{commit}")"
+header="generated from StationBreak/Factory@$sha; edit it in Factory, not here"
+
+# Prints the vendored destination for a source path, or nothing if the path is not vendored.
+dest_of() {
+  case "$1" in
+    agents/* | skills/*) printf '.claude/%s\n' "$1" ;;
+    rubric.md | workflow.md | persona.md) printf '.claude/factory/%s\n' "$1" ;;
+    bin/* | hooks/*) printf '.claude/factory/%s\n' "$1" ;;
+    githooks/*) printf '.githooks/%s\n' "${1#githooks/}" ;;
+  esac
+}
+
+# Copies <src> to <dest> with the header inserted; <mode> is the git tree mode of the source.
+vendor() {
+  local src="$1" dest="$2" mode="$3" first
+  mkdir -p "$(dirname "$dest")"
+  first="$(head -n 1 "$src" || true)"
+  case "$dest" in
+    *.md)
+      if [ "$first" = "---" ]; then
+        awk -v h="<!-- $header -->" 'NR==1{print; next} !d && $0=="---"{print; print h; d=1; next} {print}' "$src" >"$dest"
+      else
+        { echo "<!-- $header -->"; cat "$src"; } >"$dest"
+      fi ;;
+    *)
+      if [ "${first:0:2}" = "#!" ]; then
+        { echo "$first"; echo "# $header"; tail -n +2 "$src"; } >"$dest"
+      else
+        cp "$src" "$dest"
+      fi ;;
+  esac
+  if [ "$mode" = 100755 ]; then chmod +x "$dest"; else chmod -x "$dest"; fi
+}
+
+# Replaces the lock only once every file vendored; stdin: vendored dest paths.
+write_lock() {
+  mkdir -p "$(dirname "$lock")"
+  { echo "factory $sha"; LC_ALL=C sort | while IFS= read -r d; do sha256sum -- "$d"; done; } >"$lock.new"
+  mv "$lock.new" "$lock"
+}
+
+# Committed state only (the resolved rev), so the header sha always matches the content.
+git -C "$source_dir" ls-tree -r -z "$sha" >"$tmp/entries"
+config_values exclude >"$tmp/excluded"
+: >"$tmp/dests"
+while IFS= read -r -d '' entry; do
+  path="${entry#*$'\t'}"
+  read -r mode _ blob <<<"${entry%%$'\t'*}"
+  dest="$(dest_of "$path")"
+  [ -n "$dest" ] || continue
+  grep -qxF -- "$dest" "$tmp/excluded" && continue
+  git -C "$source_dir" cat-file blob "$blob" >"$tmp/blob"
+  vendor "$tmp/blob" "$dest" "$mode"
+  printf '%s\n' "$dest" >>"$tmp/dests"
+done <"$tmp/entries"
+# Old lock entries absent from the new set are Factory-owned leftovers; nothing else is touched.
+old=()
+if [ -f "$lock" ]; then
+  while IFS= read -r line; do old+=("${line#*  }"); done < <(tail -n +2 "$lock")
+fi
+write_lock <"$tmp/dests"
+for path in ${old[@]+"${old[@]}"}; do
+  grep -qxF -- "$path" "$tmp/dests" && continue
+  grep -qxF -- "$path" "$tmp/excluded" && continue # excluded paths are the repo's now, never deleted
+  safe_path "$path" || { echo "factory-sync: ignoring unsafe lock path: $path" >&2; continue; }
+  rm -f -- "$path"
+  d="$(dirname "$path")"
+  while case "$d" in .claude/skills/*) true ;; *) false ;; esac && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
+done
+cur="$(git config --get core.hooksPath || true)"
+if [ -z "$cur" ] || [ "$cur" = ".githooks" ]; then git config core.hooksPath .githooks
+else echo "factory-sync: core.hooksPath is '$cur', not .githooks; left alone, so the pre-push gate will not run" >&2; fi

@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# generated from StationBreak/Factory@63b1efcb3ec0e0b9a9db5b48b118de66c0b10c8e; edit it in Factory, not here
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Records and verifies pre-push review verdicts as git notes (refs/notes/factory-review), keyed by patch-id.
+# Usage: factory-review record --verdict OK|CONCERN|BLOCK --reviewer <name> [--override <why>] [--phil-approved <why>] [--base <rev>]
+#        factory-review verify <base> <tip>     (exit 0 when a record matches, else 1 with the reason on stderr)
+#        factory-review patch-id <base> <tip>
+#        factory-review base [<rev>]            (merge-base of <rev>, default HEAD, with origin's default branch)
+set -euo pipefail
+
+usage() { echo "usage: factory-review record --verdict OK|CONCERN|BLOCK --reviewer <name> [--override <why>] [--phil-approved <why>] [--base <rev>] | verify <base> <tip> | patch-id <base> <tip> | base [<rev>]" >&2; exit 2; }
+
+config=".claude/factory.config"
+ref="factory-review"
+cd "$(git rev-parse --show-toplevel)"
+
+# Prints the values of <key> from $cfg (the base commit's config): "key value" lines, # comments, unknown keys ignored.
+config_values() {
+  printf '%s\n' "$cfg" | awk -v k="$1" '{ sub(/\r$/, "") } $1 == k { sub(/^[^ \t]+[ \t]+/, ""); sub(/[ \t]+$/, ""); print }'
+}
+
+# Plumbing diff (porcelain honours color.ui and would blind patch-id); --verbatim keeps whitespace changes visible.
+patch_id() { # <base> <tip>
+  local id
+  git patch-id --verbatim </dev/null >/dev/null 2>&1 || { echo "factory-review: git >= 2.39 required" >&2; exit 1; }
+  id="$(git diff-tree -p -r --binary --no-color --no-renames --full-index "$1" "$2" | git patch-id --verbatim | cut -d' ' -f1)"
+  if [ -z "$id" ] && ! git diff-tree --quiet -r "$1" "$2"; then
+    echo "factory-review: cannot compute a patch-id for a non-empty diff $1..$2" >&2; exit 1
+  fi
+  echo "${id:-empty}"
+}
+
+# Prints the merge-base of <rev> with origin/<default>; origin/main if that ref is missing; the empty tree if both are.
+base_of() { # <rev>
+  local def cand
+  def="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  for cand in ${def:+"$def"} origin/main; do
+    if git rev-parse -q --verify "refs/remotes/$cand" >/dev/null; then git merge-base "$1" "$cand"; return; fi
+  done
+  echo 4b825dc642cb6eb9a060e54bf8d69288fbee4904
+}
+
+# Prints a field of a note body: the value of the first "<key>: " line.
+field() { sed -n "s/^$1: //p" | head -n 1; }
+
+[ $# -ge 1 ] || usage
+cmd="$1"; shift
+
+case "$cmd" in
+  patch-id)
+    [ $# -eq 2 ] || usage
+    patch_id "$1" "$2"
+    ;;
+
+  base)
+    [ $# -le 1 ] || usage
+    base_of "${1:-HEAD}"
+    ;;
+
+  record)
+    verdict="" reviewer="" override="" approved="" base=""
+    while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] || usage
+      case "$1" in
+        --verdict) verdict="$2" ;;
+        --reviewer) reviewer="$2" ;;
+        --override) override="$2" ;;
+        --phil-approved) approved="$2" ;;
+        --base) base="$2" ;;
+        *) usage ;;
+      esac
+      shift 2
+    done
+    case "$verdict" in OK | CONCERN | BLOCK) ;; *) usage ;; esac
+    [ -n "$reviewer" ] || usage
+    for v in "$reviewer" "$override" "$approved"; do
+      case "$v" in *$'\n'*) echo "factory-review: values must not contain newlines" >&2; exit 2 ;; esac
+    done
+    [ -n "$base" ] || base="$(base_of HEAD)" || { echo "factory-review: cannot find a base; pass --base" >&2; exit 2; }
+    rubric="none"
+    [ -f .claude/factory.lock ] && rubric="$(sed -n '1s/^factory //p' .claude/factory.lock)"
+    id="$(patch_id "$base" HEAD)"
+    body="factory-review: 1
+verdict: $verdict
+reviewer: $reviewer
+rubric: ${rubric:-none}
+patch-id: $id
+tip: $(git rev-parse HEAD)"
+    [ -z "$override" ] || body="$body
+override: $override"
+    [ -z "$approved" ] || body="$body
+phil-approved: $approved"
+    git notes --ref "$ref" add -f -m "$body" HEAD
+    ;;
+
+  verify)
+    [ $# -eq 2 ] || usage
+    base="$1" tip="$2"
+    # The pushed branch must not pick its own rules: read the config from the base commit.
+    cfg="$(git show "$base:$config" 2>/dev/null || true)"
+    [ "$(config_values review | head -n 1)" = "off" ] && exit 0
+    id="$(patch_id "$base" "$tip")"
+    best="" best_ts=-1
+    while read -r blob commit; do
+      [ -n "$commit" ] || continue
+      note="$(git cat-file blob "$blob")"
+      [ "$(printf '%s\n' "$note" | field patch-id)" = "$id" ] || continue
+      ts="$(git log -1 --format=%ct "$commit" 2>/dev/null)" || continue # annotated commit gone: skip
+      # On equal timestamps a BLOCK without override wins (conservative).
+      if [ "$ts" -gt "$best_ts" ] || { [ "$ts" -eq "$best_ts" ] && [ "$(printf '%s\n' "$note" | field verdict)" = "BLOCK" ] && [ -z "$(printf '%s\n' "$note" | field override)" ]; }; then
+        best="$note" best_ts="$ts"
+      fi
+    done < <(git notes --ref "$ref" list 2>/dev/null || true)
+    if [ -z "$best" ]; then echo "no review record for patch-id $id" >&2; exit 1; fi
+    if [ "$(printf '%s\n' "$best" | field verdict)" = "BLOCK" ] && [ -z "$(printf '%s\n' "$best" | field override)" ]; then
+      echo "review verdict BLOCK without override" >&2; exit 1
+    fi
+    held="$(git diff --name-only --no-renames "$base" "$tip" -- "$config")"$'\n' # the rules themselves are always held
+    while IFS= read -r pat; do
+      [ -n "$pat" ] || continue
+      held="$held$(git diff --name-only "$base" "$tip" -- ":(glob)$pat")"$'\n'
+    done < <(config_values held)
+    held="$(printf '%s' "$held" | sed '/^$/d' | sort -u | paste -sd' ')"
+    if [ -n "$held" ] && [ -z "$(printf '%s\n' "$best" | field phil-approved)" ]; then
+      echo "held paths changed without phil-approved: $held" >&2; exit 1
+    fi
+    ;;
+
+  *) usage ;;
+esac

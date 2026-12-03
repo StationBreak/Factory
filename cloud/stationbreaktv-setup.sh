@@ -94,4 +94,9 @@ export ANDROID_HOME=$ANDROID_HOME
 export PATH="\$JAVA_HOME/bin:\$ANDROID_HOME/cmdline-tools/latest/bin:\$ANDROID_HOME/platform-tools:\$PATH"
 PROFILE
 
+# Cloud clones are fresh, so core.hooksPath is unset and the vendored .githooks/pre-push gate would never run.
+# System-wide and relative: each repo resolves it to its own .githooks; a repo without one has no hooks. `git config`
+# on the same key and value is idempotent.
+git config --system core.hooksPath .githooks
+
 echo "stationbreaktv cloud setup finished in $((SECONDS - start)) seconds"

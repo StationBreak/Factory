@@ -26,4 +26,11 @@
 ## Assumptions
 
 - The cloud docs say setup scripts run as root on Ubuntu 24.04 before Claude starts, and name no environment file for them (`CLAUDE_ENV_FILE` belongs to SessionStart hooks). The script writes `JAVA_HOME` and `ANDROID_HOME` to `/etc/environment` and `/etc/profile.d/stationbreaktv.sh`; step 4 above is the documented fallback. Confirm in the first session with `echo $JAVA_HOME`.
+- The script runs `git config --system core.hooksPath .githooks`, so every cloud clone runs its vendored `.githooks/pre-push` gate (a repo without `.githooks/` has no hooks); repo `.claude/settings.json` hooks do not load in multi-repo sessions, so nothing else would enforce it.
 - The script must finish in about five minutes for the environment to be cached. The first run's printed seconds is the check.
+
+## First-session checks
+
+- `echo $JAVA_HOME` prints the JDK 17 path.
+- `git config core.hooksPath` prints `.githooks`.
+- A push without a review record is refused.

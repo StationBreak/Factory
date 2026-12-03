@@ -16,4 +16,5 @@ done
 check "script_fails_closed_on_checksum" "$(grep -q 'sha256 mismatch' "$s"; echo $?)"
 check "no_latest_api_call" "$(! grep -q 'api.adoptium.net' "$s"; echo $?)"
 check "curl_https_only" "$(! grep 'curl ' "$s" | grep -v -- "--proto '=https'" | grep -q .; echo $?)"
+check "script_sets_hookspath_system_wide" "$(grep -q '^git config --system core.hooksPath .githooks$' "$s"; echo $?)"
 finish

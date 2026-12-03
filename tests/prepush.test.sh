@@ -151,7 +151,7 @@ if hook "refs/heads/feat $(tip) refs/heads/feat $zero"; then check "prepush_real
 # factory-gitleaks with neither gitleaks nor docker on PATH.
 mkdir "$work/nobin"
 for t in git mktemp rm; do ln -s "$(command -v "$t")" "$work/nobin/$t"; done
-if (cd "$p" && PATH="$work/nobin" "$(command -v bash)" "$root/bin/factory-gitleaks" HEAD HEAD) >"$work/out" 2>&1; then
+if (cd "$p" && PATH="$work/nobin" "$(command -v bash)" "$root/bin/factory-gitleaks" 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD) >"$work/out" 2>&1; then
   check "gitleaks_without_tool_hints_install" 1
 else grep -q "gitleaks 8.30.1" "$work/out"; check "gitleaks_without_tool_hints_install" $?; fi
 

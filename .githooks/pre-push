@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# generated from StationBreak/Factory@7f4478071c11c659179c64e2ee2c294f51a6da3a; edit it in Factory, not here
+# generated from StationBreak/Factory@d197daf7c5e8cabbe101ad675dd6620beb8a0fce; edit it in Factory, not here
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Pre-push gate: runs scripts/factory-check, then the vendored factory-review verify, on every pushed branch.
@@ -8,6 +8,9 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+# Git exports GIT_DIR (absolute in a linked worktree) to hooks; scripts and tests below must find the repo from
+# their own cwd, or a test that cd's into a temp repo would operate on this one.
+unset $(git rev-parse --local-env-vars)
 zero="0000000000000000000000000000000000000000"
 
 refuse() { # <ref> <step> <detail>

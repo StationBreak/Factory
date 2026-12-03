@@ -22,6 +22,7 @@ cp "$root/bin/factory-review" "$p/.claude/factory/bin/factory-review"
 cat >"$p/scripts/factory-check" <<'STUB'
 #!/usr/bin/env bash
 echo "$@" >"$STUB_OUT"
+echo "${GIT_DIR-unset}" >"$STUB_OUT.env"
 cat >/dev/null
 [ ! -e "$STUB_FAIL" ]
 STUB
@@ -147,6 +148,11 @@ if hook "refs/heads/feat $(tip) refs/heads/feat $zero"; then check "prepush_real
 git -C "$p" update-ref -d refs/notes/factory-review
 fresh
 if hook "refs/heads/feat $(tip) refs/heads/feat $zero"; then check "prepush_real_verify_empty_tree_needs_record" 1; else check "prepush_real_verify_empty_tree_needs_record" 0; fi
+
+# Hook-exported repo variables (absolute GIT_DIR, as in a linked worktree) must not reach the check script.
+rec; fresh; rm -f "$STUB_OUT.env"
+(cd "$p" && printf '%s\n' "refs/heads/feat $(tip) refs/heads/feat $zero" | GIT_DIR="$p/.git" GIT_WORK_TREE="$p" .githooks/pre-push origin "$work/origin.git") 2>/dev/null || true
+[ "$(cat "$STUB_OUT.env")" = "unset" ]; check "prepush_clears_git_dir_for_check" $?
 
 # factory-gitleaks with neither gitleaks nor docker on PATH.
 mkdir "$work/nobin"

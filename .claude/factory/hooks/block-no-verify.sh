@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# generated from StationBreak/Factory@7f4478071c11c659179c64e2ee2c294f51a6da3a; edit it in Factory, not here
+# generated from StationBreak/Factory@d197daf7c5e8cabbe101ad675dd6620beb8a0fce; edit it in Factory, not here
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Claude PreToolUse hook (matcher: Bash). Denies git push/commit with --no-verify, git commit with -n, and git -c core.hooksPath=....

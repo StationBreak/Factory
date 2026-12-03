@@ -1,24 +1,23 @@
 # Cloud environment for stationbreaktv
 
-`stationbreaktv-setup.sh` is the setup script for a Claude Code cloud environment that builds and tests the StationBreak Android TV app. It installs JDK 17, the Android SDK (`platforms;android-37`, `build-tools;36.0.0`, `platform-tools`) and gitleaks 8.30.1, then prints how many seconds it took. It is idempotent and stops if a download fails its sha256 check.
+`stationbreaktv-setup.sh` is the setup script for a Claude Code cloud environment that builds and tests the StationBreak Android TV app. It installs JDK 17, the Android SDK (`platforms;android-37`, `build-tools;36.0.0`, `platform-tools`) and gitleaks 8.30.1, then prints how many seconds it took. It is idempotent. The cmdline-tools zip, the gitleaks tarball and the fallback JDK tarball are pinned by sha256 and the script stops on a mismatch; the SDK packages are verified by `sdkmanager` itself (sha1 from Google's repository manifest, over HTTPS). The setup accepts the Android SDK licenses for those packages, as the app's CI already does.
 
 ## Create the environment
 
 1. In claude.ai, add a cloud environment. Paste the script into **Setup script** (or choose the file; it is under the 64 KB limit).
 2. Network access: **Limited** with **Allow package managers** checked, plus these allowed domains:
    - `dl.google.com` (Android command-line tools and SDK packages)
-   - `api.adoptium.net` (JDK metadata, only used if apt has no `openjdk-17-jdk-headless`)
-   - `objects.githubusercontent.com` (the host GitHub release downloads redirect to; the Adoptium binary and the gitleaks release both come from github.com releases)
+   - `release-assets.githubusercontent.com` (the host GitHub release downloads redirect to, for gitleaks and the fallback JDK)
 
-   `github.com`, `release-assets.githubusercontent.com`, `maven.google.com`, `services.gradle.org` and `plugins.gradle.org` were on the default allowlist when this was written (checked 2026-12-03). If a download is blocked, add the host it names.
-3. Attach two repos: stationbreaktv, and Memoryhole as the second repo. With more than one repo a session loads no repo `.claude/settings.json` hooks, which is why the toolchain is installed here and not in a SessionStart hook.
+   `github.com`, `maven.google.com`, `services.gradle.org` and `plugins.gradle.org` were on the default allowlist when this was written (checked 2026-12-03). If a download is blocked, add the host it names.
+3. Attach two repos: stationbreaktv, and the private memory repo as the second repo. With more than one repo a session loads no repo `.claude/settings.json` hooks, which is why the toolchain is installed here and not in a SessionStart hook.
 4. Add `JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64` and `ANDROID_HOME=/opt/android-sdk` under **Environment variables** too (the image's default JDK is 21). Put no tokens or secrets in the script or the variables; GitHub access goes through the cloud GitHub proxy.
 
 ## Pins and where they come from
 
 | Pin | Value | Source |
 | --- | --- | --- |
-| JDK | 17 (`jvmToolchain(17)` in build-logic) | apt `openjdk-17-jdk-headless`, else Adoptium Temurin via `api.adoptium.net`, checksum from the API response |
+| JDK | 17 (`jvmToolchain(17)` in build-logic) | apt `openjdk-17-jdk-headless`, else the pinned Temurin 17.0.21.1+2 tarball from github.com/adoptium/temurin17-binaries, sha256 `0b0ac5ea...f7b4` from the asset's `.sha256.txt`; a line is logged when the fallback runs |
 | compileSdk | 37 | `gradle/libs.versions.toml` in stationbreaktv. targetSdk is 34 and needs no SDK platform to build |
 | build-tools | 36.0.0 | The app pins none. This is AGP 9.5.1's default, and its CI installs the same 36.0.0 |
 | cmdline-tools | build 17093898 | Zip sha256 `c71a5ad0...da9d3`. Google publishes only the sha1 (`004febf4...9652`, in `repository2-3.xml`); the sha256 was computed from a download that matched that sha1 |

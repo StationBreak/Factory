@@ -10,8 +10,10 @@ s="$here/../cloud/stationbreaktv-setup.sh"
 r="$here/../cloud/README.md"
 
 check "setup_script_parses" "$(bash -n "$s"; echo $?)"
-for pin in android-37 36.0.0 8.30.1 17093898; do
+for pin in android-37 36.0.0 8.30.1 17093898 0b0ac5ea; do
   check "pin_${pin}_in_script_and_readme" "$(grep -q "$pin" "$s" && grep -q "$pin" "$r"; echo $?)"
 done
 check "script_fails_closed_on_checksum" "$(grep -q 'sha256 mismatch' "$s"; echo $?)"
+check "no_latest_api_call" "$(! grep -q 'api.adoptium.net' "$s"; echo $?)"
+check "curl_https_only" "$(! grep 'curl ' "$s" | grep -v -- "--proto '=https'" | grep -q .; echo $?)"
 finish

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# generated from StationBreak/Factory@63b1efcb3ec0e0b9a9db5b48b118de66c0b10c8e; edit it in Factory, not here
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Pre-push gate: runs scripts/factory-check, then the vendored factory-review verify, on every pushed branch.
+# Git calls it as `pre-push <remote name> <remote url>` with lines "<local ref> <local sha> <remote ref> <remote sha>" on stdin.
+# The base (factory-review base) is always the merge-base with origin/<default branch>, so a branch's earlier pushes never define the rules.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+zero="0000000000000000000000000000000000000000"
+
+refuse() { # <ref> <step> <detail>
+  {
+    echo "pre-push refused $1: $2 failed${3:+ ($3)}"
+    echo "Do not use --no-verify. See .claude/factory/workflow.md."
+  } >&2
+  exit 1
+}
+
+# Everything in the loop gets </dev/null: a command reading stdin would swallow the remaining push lines.
+while IFS=' ' read -r lref lsha rref _rsha || [ -n "${lref:-}" ]; do
+  [ -n "${lref:-}" ] || continue
+  [ "$lsha" != "$zero" ] || continue
+  # Branch pushes only (design ruling): skip by the REMOTE ref, so a tag pushed to a branch is still gated.
+  case "$rref" in refs/tags/*) continue ;; esac
+  # factory-check runs on the working tree, so the pushed commit must be the clean checked-out HEAD.
+  if [ "$lsha" != "$(git rev-parse HEAD)" ] || [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    refuse "$lref" "checked-out state" "pushed commit is not HEAD or the tree is dirty; check out that branch with a clean tree, then push"
+  fi
+
+  base="$(.claude/factory/bin/factory-review base "$lsha" </dev/null)" || refuse "$lref" "merge-base" "no common ancestor with origin's default branch"
+
+  [ -f scripts/factory-check ] || refuse "$lref" "scripts/factory-check" "scripts/factory-check not found"
+  bash scripts/factory-check "$base" "$lsha" </dev/null || refuse "$lref" "scripts/factory-check"
+  .claude/factory/bin/factory-review verify "$base" "$lsha" </dev/null || refuse "$lref" "factory-review verify"
+done

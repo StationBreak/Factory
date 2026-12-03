@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Scans the commits in <base>..<tip> for secrets with gitleaks 8.30.1, using the .gitleaks.toml from <base>.
+# Usage: factory-gitleaks <base> <tip>     (exit 0 clean, 1 findings or no tool available)
+set -euo pipefail
+
+[ $# -eq 2 ] || { echo "usage: factory-gitleaks <base> <tip>" >&2; exit 2; }
+base="$1" tip="$2"
+version="8.30.1"
+empty_tree="4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+cd "$(git rev-parse --show-toplevel)"
+
+# The base's config, so a branch can't loosen the scan of its own commits.
+cfg="$(mktemp -d)"
+trap 'rm -rf "$cfg"' EXIT
+if ! git show "$base:.gitleaks.toml" >"$cfg/gitleaks.toml" 2>/dev/null; then
+  printf '[extend]\nuseDefault = true\n' >"$cfg/gitleaks.toml"
+fi
+# <emptytree>..<tip> is not a valid log range: scan the whole history of <tip>.
+range="$base..$tip"
+[ "$base" != "$empty_tree" ] || range="$tip"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --config "$cfg/gitleaks.toml" --log-opts="$range" \
+    --ignore-gitleaks-allow --gitleaks-ignore-path "$cfg" \
+    --redact --no-banner --exit-code 1
+elif command -v docker >/dev/null 2>&1; then
+  # The container's user doesn't own the mounted repo; git refuses it unless told it's safe.
+  docker run --rm --entrypoint sh -v "$PWD":/repo:ro -v "$cfg":/cfg:ro -w /repo \
+    "ghcr.io/gitleaks/gitleaks:v$version" -c '
+      git config --global --add safe.directory /repo
+      gitleaks git --config /cfg/gitleaks.toml --log-opts="'"$range"'" \
+        --ignore-gitleaks-allow --gitleaks-ignore-path /cfg \
+        --redact --no-banner --exit-code 1'
+else
+  echo "factory-gitleaks: need gitleaks $version on PATH or docker (image ghcr.io/gitleaks/gitleaks:v$version). Install one." >&2
+  exit 1
+fi

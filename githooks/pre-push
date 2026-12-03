@@ -7,6 +7,9 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+# Git exports GIT_DIR (absolute in a linked worktree) to hooks; scripts and tests below must find the repo from
+# their own cwd, or a test that cd's into a temp repo would operate on this one.
+unset $(git rev-parse --local-env-vars)
 zero="0000000000000000000000000000000000000000"
 
 refuse() { # <ref> <step> <detail>

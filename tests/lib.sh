@@ -4,6 +4,9 @@
 # Shared test helpers. Source it from a tests/*.test.sh; it sets $work (a temp dir removed on exit).
 set -euo pipefail
 
+# A hook exports GIT_DIR and friends; without this every git call below would hit the real repo, not its temp dir.
+unset $(git rev-parse --local-env-vars)
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failures=0

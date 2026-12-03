@@ -22,6 +22,7 @@ cp "$root/bin/factory-review" "$p/.claude/factory/bin/factory-review"
 cat >"$p/scripts/factory-check" <<'STUB'
 #!/usr/bin/env bash
 echo "$@" >"$STUB_OUT"
+echo "${GIT_DIR-unset}" >"$STUB_OUT.env"
 cat >/dev/null
 [ ! -e "$STUB_FAIL" ]
 STUB
@@ -148,10 +149,15 @@ git -C "$p" update-ref -d refs/notes/factory-review
 fresh
 if hook "refs/heads/feat $(tip) refs/heads/feat $zero"; then check "prepush_real_verify_empty_tree_needs_record" 1; else check "prepush_real_verify_empty_tree_needs_record" 0; fi
 
+# Hook-exported repo variables (absolute GIT_DIR, as in a linked worktree) must not reach the check script.
+rec; fresh; rm -f "$STUB_OUT.env"
+(cd "$p" && printf '%s\n' "refs/heads/feat $(tip) refs/heads/feat $zero" | GIT_DIR="$p/.git" GIT_WORK_TREE="$p" .githooks/pre-push origin "$work/origin.git") 2>/dev/null || true
+[ "$(cat "$STUB_OUT.env")" = "unset" ]; check "prepush_clears_git_dir_for_check" $?
+
 # factory-gitleaks with neither gitleaks nor docker on PATH.
 mkdir "$work/nobin"
 for t in git mktemp rm; do ln -s "$(command -v "$t")" "$work/nobin/$t"; done
-if (cd "$p" && PATH="$work/nobin" "$(command -v bash)" "$root/bin/factory-gitleaks" HEAD HEAD) >"$work/out" 2>&1; then
+if (cd "$p" && PATH="$work/nobin" "$(command -v bash)" "$root/bin/factory-gitleaks" 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD) >"$work/out" 2>&1; then
   check "gitleaks_without_tool_hints_install" 1
 else grep -q "gitleaks 8.30.1" "$work/out"; check "gitleaks_without_tool_hints_install" $?; fi
 

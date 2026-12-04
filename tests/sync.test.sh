@@ -195,4 +195,34 @@ git -C "$work/hp" config core.hooksPath custom-hooks
 if [ "$(git -C "$work/hp" config --get core.hooksPath)" = "custom-hooks" ] && grep -q "core.hooksPath" "$work/err"; then
   check "sync_keeps_foreign_hookspath" 0; else check "sync_keeps_foreign_hookspath" 1; fi
 
+# A symlink in the source is skipped with a warning, not vendored as a text file.
+fs="$work/fs"; cp -r "$fac" "$fs"
+ln -s ../rubric.md "$fs/agents/link.md"; git -C "$fs" add agents/link.md; git -C "$fs" commit -q -m link
+make_repo "$work/s"
+(cd "$work/s" && "$sync" --source "$fs") >/dev/null 2>"$work/err"
+check "sync_skips_symlink_with_warning" "$([ ! -e "$work/s/.claude/agents/link.md" ] && grep -q "skipping symlink agents/link.md" "$work/err"; echo $?)"
+
+# A first sync over a repo's own file at a vendored path warns; a later sync of a locked file does not.
+make_repo "$work/o"
+mkdir -p "$work/o/.claude/factory"; echo mine >"$work/o/.claude/factory/rubric.md"
+(cd "$work/o" && "$sync" --source "$fac") >/dev/null 2>"$work/err"
+check "sync_warns_on_overwriting_unlocked_file" "$(grep -q "overwriting .claude/factory/rubric.md" "$work/err"; echo $?)"
+(cd "$work/o" && "$sync" --source "$fac") >/dev/null 2>"$work/err"
+check "sync_quiet_for_locked_file" "$(! grep -q overwriting "$work/err"; echo $?)"
+
+# No githooks/ in the source: core.hooksPath is not set.
+fn="$work/fn"; cp -r "$fac" "$fn"; git -C "$fn" rm -rq githooks; git -C "$fn" commit -q -m nohooks
+make_repo "$work/nh"
+(cd "$work/nh" && "$sync" --source "$fn") >/dev/null 2>&1
+check "sync_no_hookspath_without_githooks" "$([ -z "$(git -C "$work/nh" config --get core.hooksPath || true)" ]; echo $?)"
+
+# A removal that fails keeps the path in the lock and exits non-zero.
+fr="$work/fr"; cp -r "$fac" "$fr"; git -C "$fr" rm -rq agents; git -C "$fr" commit -q -m noagents
+make_repo "$work/rm"
+(cd "$work/rm" && "$sync" --source "$fac") >/dev/null 2>&1
+chmod a-w "$work/rm/.claude/agents"
+rc=0; (cd "$work/rm" && "$sync" --source "$fr") >/dev/null 2>"$work/err" || rc=$?
+chmod u+w "$work/rm/.claude/agents"
+check "sync_failed_removal_stays_in_lock" "$([ "$rc" -eq 1 ] && grep -q "  .claude/agents/coder.md" "$work/rm/.claude/factory.lock" && grep -q "could not remove" "$work/err"; echo $?)"
+
 finish

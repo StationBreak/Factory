@@ -107,30 +107,42 @@ write_lock() {
 git -C "$source_dir" ls-tree -r -z "$sha" >"$tmp/entries"
 config_values exclude >"$tmp/excluded"
 : >"$tmp/dests"
+: >"$tmp/old"
+if [ -f "$lock" ]; then tail -n +2 "$lock" | while IFS= read -r line; do printf '%s\n' "${line#*  }"; done >"$tmp/old"; fi
 while IFS= read -r -d '' entry; do
   path="${entry#*$'\t'}"
   read -r mode _ blob <<<"${entry%%$'\t'*}"
   dest="$(dest_of "$path")"
   [ -n "$dest" ] || continue
   grep -qxF -- "$dest" "$tmp/excluded" && continue
+  if [ "$mode" = 120000 ]; then echo "factory-sync: skipping symlink $path (Factory vendors regular files only)" >&2; continue; fi
+  if [ -e "$dest" ] && ! grep -qxF -- "$dest" "$tmp/old"; then
+    echo "factory-sync: overwriting $dest, which is not in the lock (a local file at a vendored path)" >&2
+  fi
   git -C "$source_dir" cat-file blob "$blob" >"$tmp/blob"
   vendor "$tmp/blob" "$dest" "$mode"
   printf '%s\n' "$dest" >>"$tmp/dests"
 done <"$tmp/entries"
 # Old lock entries absent from the new set are Factory-owned leftovers; nothing else is touched.
-old=()
-if [ -f "$lock" ]; then
-  while IFS= read -r line; do old+=("${line#*  }"); done < <(tail -n +2 "$lock")
-fi
 write_lock <"$tmp/dests"
-for path in ${old[@]+"${old[@]}"}; do
+rc=0
+while IFS= read -r path; do
   grep -qxF -- "$path" "$tmp/dests" && continue
   grep -qxF -- "$path" "$tmp/excluded" && continue # excluded paths are the repo's now, never deleted
   safe_path "$path" || { echo "factory-sync: ignoring unsafe lock path: $path" >&2; continue; }
-  rm -f -- "$path"
+  if ! rm -f -- "$path"; then
+    # Keep it in the lock so --check still sees it, instead of orphaning it on disk.
+    echo "factory-sync: could not remove $path; kept in the lock" >&2
+    sha256sum -- "$path" >>"$lock" || true
+    rc=1
+    continue
+  fi
   d="$(dirname "$path")"
   while case "$d" in .claude/skills/*) true ;; *) false ;; esac && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
-done
-cur="$(git config --get core.hooksPath || true)"
-if [ -z "$cur" ] || [ "$cur" = ".githooks" ]; then git config core.hooksPath .githooks
-else echo "factory-sync: core.hooksPath is '$cur', not .githooks; left alone, so the pre-push gate will not run" >&2; fi
+done <"$tmp/old"
+if grep -q '^\.githooks/' "$tmp/dests"; then
+  cur="$(git config --get core.hooksPath || true)"
+  if [ -z "$cur" ] || [ "$cur" = ".githooks" ]; then git config core.hooksPath .githooks
+  else echo "factory-sync: core.hooksPath is '$cur', not .githooks; left alone, so the pre-push gate will not run" >&2; fi
+fi
+exit "$rc"

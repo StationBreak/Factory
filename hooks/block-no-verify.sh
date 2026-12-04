@@ -9,10 +9,14 @@
 # The server-side gates (pre-push gate in CI, required checks, rulesets) are the boundary.
 set -euo pipefail
 
-cmd="$(sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\(.*\)/\1/p' | head -n 1)"
+json="$(cat)"
+# The command string ends at the first unescaped quote, so a trailing "description" field is not read as command.
+cmd="$(printf '%s\n' "$json" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\(\([^"\\]\|\\.\)*\)".*/\1/p' | head -n 1)"
+# Malformed JSON: inspect the whole rest of the line rather than nothing.
+[ -n "$cmd" ] || cmd="$(printf '%s\n' "$json" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\(.*\)/\1/p' | head -n 1)"
 # One command per line: split on ; & | and the JSON newline escape.
 segments="$(printf '%s\n' "$cmd" | sed 's/\\n/\n/g; s/[;&|]/\n/g')"
-boundary='(^|[^[:alnum:]_./-])'
+boundary='(^|[^[:alnum:]_.-])'
 git_re="${boundary}git([^[:alnum:]_-]|\$)"
 
 deny() { echo "blocked: $1. Never skip the pre-push gate; see .claude/factory/workflow.md." >&2; exit 2; }
@@ -28,9 +32,10 @@ while IFS= read -r raw; do
   if has '(^|[[:space:]])(push|commit)([[:space:]]|$)' && has '--no-ver(i(f(y)?)?)?([^[:alnum:]-]|$)'; then
     deny "--no-verify on git push or git commit"
   fi
+  if has '#' && has 'hookspath'; then deny "a comment next to core.hooksPath"; fi
   if has 'hookspath'; then
     # Only a plain read of the value is allowed; anything else mentioning hooksPath (-c, --config-env, config writes, comments) is denied.
-    has 'config[[:space:]]+(--get|--get-all|get)[[:space:]]+core\.hookspath[[:space:]}]*$' || deny "core.hooksPath on a git command"
+    has '^[[:space:]]*git[[:space:]]+config[[:space:]]+(--get|--get-all|get)[[:space:]]+core\.hookspath[[:space:]]*$' || deny "core.hooksPath on a git command"
   fi
   if has '(^|[[:space:]])commit([[:space:]]|$)' && has '(^|[[:space:]])-[a-zA-Z]*n'; then
     deny "-n (no-verify) on git commit"

@@ -60,6 +60,7 @@ elif command -v docker >/dev/null 2>&1; then
       entry="$a"
       a="$(cd "$a" 2>/dev/null && pwd -P)" || { echo "factory-gitleaks: alternates entry $entry is not readable; refusing a clean scan" >&2; exit 1; }
       # Mounted under /alt/<n>, never over an image path; the container finds them through the env var (no ":" in a mount spec).
+      case "$a" in *,* | *\"*) echo "factory-gitleaks: resolved alternates path contains a comma or quote; refusing a clean scan" >&2; exit 1 ;; esac
       mounts+=(--mount "type=bind,src=$a,dst=/alt/$n,readonly")
       altenv="${altenv:+$altenv:}/alt/$n"
       n=$((n + 1))

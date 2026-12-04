@@ -59,6 +59,8 @@ rc=0; run_hook_json '{"tool_input":{"command":"git push --no-verify","descriptio
 check "block_trailing_description_still_denied" "$([ "$rc" -eq 2 ]; echo $?)"
 rc=0; run_hook_json '{"tool_input":{"command":"git commit -m \"say hi\" --no-verify","description":"x"}}' || rc=$?
 check "block_escaped_quote_in_command_denied" "$([ "$rc" -eq 2 ]; echo $?)"
+denied block_json_tab_denied 'git\tpush\t--no-verify'
+denied block_json_tab_hookspath_denied 'git\t-c\tcore.hooksPath=/dev/null\tpush'
 allowed block_get_all_hookspath_allowed "git config --get-all core.hooksPath"
 allowed block_get_hookspath_allowed "git config --get core.hooksPath"
 allowed block_config_other_allowed "git config user.name x"

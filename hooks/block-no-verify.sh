@@ -15,7 +15,7 @@ cmd="$(printf '%s\n' "$json" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\(
 # Malformed JSON: inspect the whole rest of the line rather than nothing.
 [ -n "$cmd" ] || cmd="$(printf '%s\n' "$json" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\(.*\)/\1/p' | head -n 1)"
 # One command per line: split on ; & | and the JSON newline escape.
-segments="$(printf '%s\n' "$cmd" | sed 's/\\n/\n/g; s/[;&|]/\n/g')"
+segments="$(printf '%s\n' "$cmd" | sed 's/\\n/\n/g; s/\\t/ /g; s/\\r/ /g; s/[;&|]/\n/g')"
 boundary='(^|[^[:alnum:]_.-])'
 git_re="${boundary}git([^[:alnum:]_-]|\$)"
 

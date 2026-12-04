@@ -21,10 +21,11 @@ You are the daily digest routine (name: `daily-digest`). You start with no conte
 
 Gather (cap each section at 20 bullets; say "and N more" past that)
 1. Merged in the last 24 h: `since=$(date -u -d '24 hours ago' +%Y-%m-%d); gh api -X GET search/issues -f q="repo:R is:pr is:merged merged:>=$since" --jq '.items[]|[.number,.title,.html_url]'`.
-2. Blocked: open issues labelled `blocked` (`gh api "repos/R/issues?labels=blocked&state=open&per_page=100"`, ignoring entries with a `pull_request` key), each with a one-line reason from its newest comment. Also open PRs whose newest `factory/review` status (`gh api "repos/R/commits/<head sha>/statuses?per_page=100"`) is `failure`: list them with a link to their `needs-phil` issue, never re-quoting the BLOCK text.
+2. Blocked: open issues labelled `blocked` (`gh api "repos/R/issues?labels=blocked&state=open&per_page=100"`, ignoring entries with a `pull_request` key), each with a one-line reason from its newest comment. Also open PRs whose newest `Factory routine (pr-review):` comment by `ME` (`ME=$(gh api user --jq .login)`) naming the PR's current head sha in a `Reviewed sha:` line ends with `VERDICT: BLOCK`: list them with a link to their `needs-phil` issue, never re-quoting the BLOCK text.
 3. Open `needs-phil` issues, oldest first (`gh api "repos/R/issues?labels=needs-phil&state=open&direction=asc&per_page=100"`), each as a link and a one-line question.
-4. The one next thing for Phil: the oldest `needs-phil` issue linked to a BLOCK, else the oldest `needs-phil` issue, else "Nothing needs you."
+4. Ready to merge: open PRs labelled `ready-to-merge` (`gh api "repos/R/issues?labels=ready-to-merge&state=open&per_page=100"`, entries with a `pull_request` key), each as a link.
+5. The one next thing for Phil: the oldest `needs-phil` issue linked to a BLOCK, else the oldest `needs-phil` issue, else "Merge PR #n" for the oldest ready-to-merge PR, else "Nothing needs you."
 
-Write: the body starts with `Factory routine (daily-digest):` then `Updated <YYYY-MM-DD HH:MM UTC>`, then the headings `Next for Phil`, `Merged in the last 24 h`, `Blocked`, `Needs Phil` (bullets, or "None"). Save it to the file, then `gh api -X PATCH repos/R/issues/<DIGEST_ISSUE> -F body=@"$f"`.
+Write: the body starts with `Factory routine (daily-digest):` then `Updated <YYYY-MM-DD HH:MM UTC>`, then the headings `Next for Phil`, `Ready to merge`, `Merged in the last 24 h`, `Blocked`, `Needs Phil` (bullets, or "None"). Save it to the file, then `gh api -X PATCH repos/R/issues/<DIGEST_ISSUE> -F body=@"$f"`.
 
 End with one line: the issue number and the counts.

@@ -76,10 +76,34 @@ dest_of() {
 
 # Copies <src> to <dest> with the header inserted; <mode> is the git tree mode of the source.
 vendor() {
-  local src="$1" dest="$2" mode="$3" first
+  local src="$1" dest="$2" mode="$3" first out
   mkdir -p "$(dirname "$dest")"
   first="$(head -n 1 "$src" || true)"
-  case "$dest" in
+  # Write beside the destination, then rename over it: a write never follows a link that was planted at $dest.
+  out="$(mktemp "$(dirname "$dest")/.factory-sync.XXXXXX")"
+  if _vendor_to "$src" "$out" "$dest" "$first" && { if [ "$mode" = 100755 ]; then chmod 755 "$out"; else chmod 644 "$out"; fi; } && mv -fT -- "$out" "$dest"; then
+    return 0
+  fi
+  rm -f -- "$out"
+  exit 1
+}
+
+# Refuses a destination that is a symlink or whose directory resolves outside the repo (lock paths and trees are untrusted).
+# Non-exiting: returns 1 with the reason on stderr when the directory of <path> resolves outside the repo.
+dir_in_repo() {
+  case "$(realpath -m -- "$(dirname "$1")")/" in
+    "$top"/*) return 0 ;;
+    *) echo "factory-sync: $1: its directory resolves outside the repository" >&2; return 1 ;;
+  esac
+}
+guard_dest() {
+  if [ -L "$1" ]; then echo "factory-sync: refusing to write $1: it is a symlink" >&2; exit 1; fi
+  dir_in_repo "$1" || exit 1
+}
+
+_vendor_to() { # <src> <out> <dest> <first line of src>
+  local src="$1" dest="$2" name="$3" first="$4"
+  case "$name" in
     *.md)
       if [ "$first" = "---" ]; then
         awk -v h="<!-- $header -->" 'NR==1{print; next} !d && $0=="---"{print; print h; d=1; next} {print}' "$src" >"$dest"
@@ -93,7 +117,6 @@ vendor() {
         cp "$src" "$dest"
       fi ;;
   esac
-  if [ "$mode" = 100755 ]; then chmod +x "$dest"; else chmod -x "$dest"; fi
 }
 
 # Replaces the lock only once every file vendored; stdin: vendored dest paths.
@@ -107,30 +130,44 @@ write_lock() {
 git -C "$source_dir" ls-tree -r -z "$sha" >"$tmp/entries"
 config_values exclude >"$tmp/excluded"
 : >"$tmp/dests"
+: >"$tmp/old"
+if [ -f "$lock" ]; then tail -n +2 "$lock" | while IFS= read -r line; do printf '%s\n' "${line#*  }"; done >"$tmp/old"; fi
 while IFS= read -r -d '' entry; do
   path="${entry#*$'\t'}"
   read -r mode _ blob <<<"${entry%%$'\t'*}"
   dest="$(dest_of "$path")"
   [ -n "$dest" ] || continue
   grep -qxF -- "$dest" "$tmp/excluded" && continue
+  if [ "$mode" = 120000 ]; then echo "factory-sync: skipping symlink $path (Factory vendors regular files only)" >&2; continue; fi
+  guard_dest "$dest"
+  if [ -e "$dest" ] && ! grep -qxF -- "$dest" "$tmp/old"; then
+    echo "factory-sync: overwriting $dest, which is not in the lock (a local file at a vendored path)" >&2
+  fi
   git -C "$source_dir" cat-file blob "$blob" >"$tmp/blob"
   vendor "$tmp/blob" "$dest" "$mode"
   printf '%s\n' "$dest" >>"$tmp/dests"
 done <"$tmp/entries"
 # Old lock entries absent from the new set are Factory-owned leftovers; nothing else is touched.
-old=()
-if [ -f "$lock" ]; then
-  while IFS= read -r line; do old+=("${line#*  }"); done < <(tail -n +2 "$lock")
-fi
 write_lock <"$tmp/dests"
-for path in ${old[@]+"${old[@]}"}; do
+rc=0
+while IFS= read -r path; do
   grep -qxF -- "$path" "$tmp/dests" && continue
   grep -qxF -- "$path" "$tmp/excluded" && continue # excluded paths are the repo's now, never deleted
   safe_path "$path" || { echo "factory-sync: ignoring unsafe lock path: $path" >&2; continue; }
-  rm -f -- "$path"
+  dir_in_repo "$path" || { echo "factory-sync: skipping removal of $path" >&2; continue; } # never delete through a link out of the repo
+  if ! rm -f -- "$path"; then
+    # Keep it in the lock so --check still sees it, instead of orphaning it on disk.
+    echo "factory-sync: could not remove $path; kept in the lock" >&2
+    sha256sum -- "$path" >>"$lock" || true
+    rc=1
+    continue
+  fi
   d="$(dirname "$path")"
   while case "$d" in .claude/skills/*) true ;; *) false ;; esac && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
-done
-cur="$(git config --get core.hooksPath || true)"
-if [ -z "$cur" ] || [ "$cur" = ".githooks" ]; then git config core.hooksPath .githooks
-else echo "factory-sync: core.hooksPath is '$cur', not .githooks; left alone, so the pre-push gate will not run" >&2; fi
+done <"$tmp/old"
+if [ -f .githooks/pre-push ]; then
+  cur="$(git config --get core.hooksPath || true)"
+  if [ -z "$cur" ] || [ "$cur" = ".githooks" ]; then git config core.hooksPath .githooks
+  else echo "factory-sync: core.hooksPath is '$cur', not .githooks; left alone, so the pre-push gate will not run" >&2; fi
+fi
+exit "$rc"

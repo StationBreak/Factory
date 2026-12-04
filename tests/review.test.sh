@@ -152,6 +152,36 @@ if [ "$(cd "$b" && "$review" base)" = "$(git -C "$b" rev-parse origin/main)" ]; 
 git -C "$b" remote remove origin
 if [ "$(cd "$b" && "$review" base)" = "4b825dc642cb6eb9a060e54bf8d69288fbee4904" ]; then check "base_empty_tree_without_origin" 0; else check "base_empty_tree_without_origin" 1; fi
 
+# origin/HEAD's target wins over origin/main.
+git -C "$b" remote add origin "$work/origin.git"
+git -C "$b" fetch -q origin
+git -C "$b" branch -q -f dev "$(git -C "$b" rev-parse origin/main)"
+git -C "$b" checkout -q dev; echo d >"$b/d.txt"; git -C "$b" add d.txt; git -C "$b" commit -q -m d
+git -C "$b" update-ref refs/remotes/origin/dev dev
+git -C "$b" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/dev
+echo e >"$b/e.txt"; git -C "$b" add e.txt; git -C "$b" commit -q -m e
+if [ "$(cd "$b" && "$review" base)" = "$(git -C "$b" rev-parse origin/dev)" ]; then check "base_origin_head_wins_over_origin_main" 0; else check "base_origin_head_wins_over_origin_main" 1; fi
+
+# Clear messages instead of git's raw errors: bad rev, and no shared history with origin's default branch.
+rc=0; (cd "$b" && "$review" patch-id nosuchrev HEAD) >"$work/out" 2>&1 || rc=$?
+check "patch_id_bad_rev_clear_error" "$([ "$rc" -eq 1 ] && grep -q "cannot resolve nosuchrev" "$work/out" && ! grep -q '^fatal' "$work/out"; echo $?)"
+git -C "$b" checkout -q --orphan unrelated; git -C "$b" commit -q --allow-empty -m orphan
+rc=0; (cd "$b" && "$review" base) >"$work/out" 2>&1 || rc=$?
+check "base_no_common_ancestor_clear_error" "$([ "$rc" -ne 0 ] && grep -q "share no history" "$work/out"; echo $?)"
+
+# A rename out of a held path still counts as a change to it (no rename detection on the held diff).
+r="$work/r"
+make_repo "$r"
+mkdir -p "$r/.claude" "$r/.github"
+printf 'held .github/**\n' >"$r/.claude/factory.config"
+printf 'name: x\nrun: one two three four five six seven\n' >"$r/.github/x.yml"
+git -C "$r" add -A; git -C "$r" commit -q -m base
+rbase="$(git -C "$r" rev-parse HEAD)"
+git -C "$r" mv .github/x.yml moved.yml; git -C "$r" commit -q -m move
+(cd "$r" && "$review" record --reviewer fresh --verdict OK --base "$rbase")
+rc=0; (cd "$r" && "$review" verify "$rbase" HEAD) 2>"$work/err" || rc=$?
+check "verify_held_rename_out_is_held" "$([ "$rc" -eq 1 ] && grep -q "held paths changed without phil-approved: .github/x.yml" "$work/err"; echo $?)"
+
 # Plumbing diff: colour config must not blank the id; whitespace-only edits change it; binary changes get an id.
 c="$work/c"
 make_repo "$c"

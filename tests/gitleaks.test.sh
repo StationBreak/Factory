@@ -36,6 +36,32 @@ common="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)"
 (cd "$wt" && PATH="$fakepath" "$bashbin" "$gl" "$base" HEAD) >/dev/null 2>&1 || true
 check "worktree_mounts_common_dir_offline" "$(grep -qx -- "$common:$common:ro" "$FAKE_OUT" && grep -qx -- "--network" "$FAKE_OUT" && grep -qx -- none "$FAKE_OUT"; echo $?)"
 
+check "docker_image_pinned_by_digest" "$(grep -Eq '^gitleaks/gitleaks:v8\.30\.1@sha256:[0-9a-f]{64}$|ghcr.io/gitleaks/gitleaks:v8\.30\.1@sha256:[0-9a-f]{64}$' "$FAKE_OUT"; echo $?)"
+check "safe_directory_scoped_to_mount" "$(grep -qF "safe.directory \"\$GITDIR\"" "$FAKE_OUT" && ! grep -qF 'safe.directory "*"' "$FAKE_OUT"; echo $?)"
+
+# An unresolvable base fails closed with a message, not git's raw error.
+if (cd "$wt" && PATH="$work/tools" "$bashbin" "$gl" nosuchbase HEAD) >"$work/out" 2>&1; then rc=0; else rc=$?; fi
+check "unresolvable_base_fails_closed" "$([ "$rc" -eq 1 ] && grep -q "cannot resolve base" "$work/out" && ! grep -q "^fatal" "$work/out"; echo $?)"
+
+# A clone that borrows objects gets its alternates mounted read-only; an unreadable one fails closed.
+alt="$work/altsrc"; make_repo "$alt"
+git clone -q --shared "$alt" "$work/altclone"
+git -C "$work/altclone" config user.name t; git -C "$work/altclone" config user.email t@example.invalid
+echo y >"$work/altclone/y.txt"; git -C "$work/altclone" add -A; git -C "$work/altclone" commit -q -m y
+altreal="$(cd "$alt/.git/objects" && pwd -P)"
+(cd "$work/altclone" && PATH="$fakepath" "$bashbin" "$gl" HEAD~1 HEAD) >/dev/null 2>&1 || true
+check "alternates_are_mounted" "$(grep -qx -- "type=bind,src=$altreal,dst=/alt/0,readonly" "$FAKE_OUT" && grep -qx -- "GIT_ALTERNATE_OBJECT_DIRECTORIES=/alt/0" "$FAKE_OUT" && ! grep -qx -- "$altreal:$altreal:ro" "$FAKE_OUT"; echo $?)"
+echo "$work/does-not-exist" >>"$work/altclone/.git/objects/info/alternates"
+if (cd "$work/altclone" && PATH="$fakepath" "$bashbin" "$gl" HEAD~1 HEAD) >"$work/out" 2>&1; then rc=0; else rc=$?; fi
+check "unreadable_alternates_fail_closed" "$([ "$rc" -eq 1 ] && grep -q "alternates entry" "$work/out"; echo $?)"
+
+# An alternates path with a comma cannot go in a --mount spec: refuse.
+mkdir -p "$work/comma,dir"
+cp "$work/altclone/.git/objects/info/alternates" "$work/alt.bak"
+head -n 1 "$work/alt.bak" >"$work/altclone/.git/objects/info/alternates"; echo "$work/comma,dir" >>"$work/altclone/.git/objects/info/alternates"
+if (cd "$work/altclone" && PATH="$fakepath" "$bashbin" "$gl" HEAD~1 HEAD) >"$work/out" 2>&1; then rc=0; else rc=$?; fi
+check "alternates_with_comma_refused" "$([ "$rc" -eq 1 ] && grep -q "comma or quote" "$work/out"; echo $?)"
+
 # Real scan in a linked worktree, skipped without gitleaks or docker.
 if command -v gitleaks >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then
   echo "AWS_KEY=AKIA$(printf 'ABCDEFGHIJKLMNOP')" >"$wt/secret.txt"

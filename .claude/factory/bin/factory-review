@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# generated from StationBreak/Factory@d197daf7c5e8cabbe101ad675dd6620beb8a0fce; edit it in Factory, not here
+# generated from StationBreak/Factory@9c3f1420e77b42e290d820e410083011eb001ba4; edit it in Factory, not here
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Records and verifies pre-push review verdicts as git notes (refs/notes/factory-review), keyed by patch-id.
@@ -22,7 +22,10 @@ config_values() {
 
 # Plumbing diff (porcelain honours color.ui and would blind patch-id); --verbatim keeps whitespace changes visible.
 patch_id() { # <base> <tip>
-  local id
+  local id r
+  for r in "$1" "$2"; do
+    git rev-parse --verify -q "$r^{tree}" >/dev/null || { echo "factory-review: cannot resolve $r to a commit or tree" >&2; exit 1; }
+  done
   git patch-id --verbatim </dev/null >/dev/null 2>&1 || { echo "factory-review: git >= 2.39 required" >&2; exit 1; }
   id="$(git diff-tree -p -r --binary --no-color --no-renames --full-index "$1" "$2" | git patch-id --verbatim | cut -d' ' -f1)"
   if [ -z "$id" ] && ! git diff-tree --quiet -r "$1" "$2"; then
@@ -36,7 +39,10 @@ base_of() { # <rev>
   local def cand
   def="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"
   for cand in ${def:+"$def"} origin/main; do
-    if git rev-parse -q --verify "refs/remotes/$cand" >/dev/null; then git merge-base "$1" "$cand"; return; fi
+    if git rev-parse -q --verify "refs/remotes/$cand" >/dev/null; then
+      git merge-base "$1" "$cand" || { echo "factory-review: $1 and $cand share no history; pass --base" >&2; return 1; }
+      return
+    fi
   done
   echo 4b825dc642cb6eb9a060e54bf8d69288fbee4904
 }
@@ -119,7 +125,7 @@ phil-approved: $approved"
     held="$(git diff --name-only --no-renames "$base" "$tip" -- "$config")"$'\n' # the rules themselves are always held
     while IFS= read -r pat; do
       [ -n "$pat" ] || continue
-      held="$held$(git diff --name-only "$base" "$tip" -- ":(glob)$pat")"$'\n'
+      held="$held$(git diff --name-only --no-renames "$base" "$tip" -- ":(glob)$pat")"$'\n'
     done < <(config_values held)
     held="$(printf '%s' "$held" | sed '/^$/d' | sort -u | paste -sd' ')"
     if [ -n "$held" ] && [ -z "$(printf '%s\n' "$best" | field phil-approved)" ]; then

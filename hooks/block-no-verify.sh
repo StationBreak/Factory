@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Claude PreToolUse hook (matcher: Bash). Denies git push/commit with --no-verify, git commit with -n, and git -c core.hooksPath=....
+# Claude PreToolUse hook (matcher: Bash). Denies git push/commit with --no-verify, git commit with -n, git -c core.hooksPath=...,
+# --config-env core.hooksPath, GIT_CONFIG_* environment variables, and git config writes to core.hooksPath.
 # Reads the tool JSON on stdin (no jq); deny = exit 2 with the reason on stderr.
 # shortcut: a quoted "-n" inside a commit message also trips it; reword the message.
 set -euo pipefail
@@ -19,6 +20,15 @@ while IFS= read -r seg; do
   fi
   if printf '%s\n' "$seg" | grep -Eiq -- '(^|[[:space:]])git[[:space:]].*-c[[:space:]]+core\.hookspath'; then
     deny "-c core.hooksPath on a git command"
+  fi
+  if printf '%s\n' "$seg" | grep -Eiq -- '(^|[[:space:]])git[[:space:]].*--config-env[=[:space:]]+core\.hookspath'; then
+    deny "--config-env core.hooksPath on a git command"
+  fi
+  if printf '%s\n' "$seg" | grep -Eq -- '(^|[[:space:]])GIT_CONFIG_[A-Z0-9_]*='; then
+    deny "a GIT_CONFIG_* variable (it can set core.hooksPath behind the hook's back)"
+  fi
+  if printf '%s\n' "$seg" | grep -Eq "${git_re}config([[:space:]]|\$)" && printf '%s\n' "$seg" | grep -Eiq 'core\.hookspath' && ! printf '%s\n' "$seg" | grep -Eq -- '--get'; then
+    deny "writing core.hooksPath with git config"
   fi
   if printf '%s\n' "$seg" | grep -Eq "${git_re}commit([[:space:]]|\$)" && printf '%s\n' "$seg" | grep -Eq -- '(^|[[:space:]])-[a-zA-Z]*n'; then
     deny "-n (no-verify) on git commit"

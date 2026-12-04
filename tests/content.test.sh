@@ -36,6 +36,20 @@ denied block_git_config_count_env_denied "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=co
 denied block_git_config_export_denied "export GIT_CONFIG_PARAMETERS=x; git push origin feat"
 denied block_persistent_hookspath_denied "git config core.hooksPath /dev/null"
 denied block_global_hookspath_denied "git config --global core.hookspath /dev/null"
+denied block_get_comment_bypass_denied "git config core.hooksPath /dev/null #--get"
+denied block_git_dir_option_denied "git --git-dir=.git push --no-verify"
+denied block_no_pager_denied "git --no-pager commit --no-verify -m x"
+denied block_dash_P_denied "git -P push --no-verify"
+denied block_subshell_denied "echo \$(git push --no-verify)"
+denied block_backtick_denied 'echo `git push --no-verify`'
+denied block_quoted_git_denied '\\"git\\" push --no-verify'
+denied block_bash_c_denied 'bash -c \\"git push --no-verify\\"'
+denied block_env_quoted_denied 'env \\"GIT_CONFIG_COUNT=1\\" git push origin feat'
+denied block_no_ver_prefix_denied "git push --no-ver origin feat"
+denied block_no_verif_prefix_denied "git commit --no-verif -m x"
+denied block_quoted_hookspath_denied 'git config \\"core.hooksPath\\" /dev/null'
+denied block_dir_C_config_denied "git -C . config core.hooksPath /dev/null"
+allowed block_get_all_hookspath_allowed "git config --get-all core.hooksPath"
 allowed block_get_hookspath_allowed "git config --get core.hooksPath"
 allowed block_config_other_allowed "git config user.name x"
 allowed block_no_verify_allows_plain_push "git push origin feat"

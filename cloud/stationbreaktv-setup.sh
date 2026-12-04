@@ -55,7 +55,7 @@ install_jdk() {
   [ -x "$JAVA_HOME/bin/java" ] && return
   fetch "$TEMURIN_URL" "$work/jdk.tgz" "$TEMURIN_SHA256"
   # Stage, then rename, so an interrupted run is not mistaken for an install.
-  rm -rf "$JAVA_HOME.staging"
+  rm -rf "$JAVA_HOME.staging" "$JAVA_HOME" # a half-finished earlier run leaves a JDK dir that would make mv nest
   mkdir -p "$JAVA_HOME.staging"
   tar -xzf "$work/jdk.tgz" -C "$JAVA_HOME.staging" --strip-components=1
   mv "$JAVA_HOME.staging" "$JAVA_HOME"
@@ -72,6 +72,7 @@ if [ ! -x "$sdkmanager" ]; then
   rm -rf "$ANDROID_HOME/.staging"
   mkdir -p "$ANDROID_HOME/.staging" "$ANDROID_HOME/cmdline-tools"
   unzip -q "$work/cmdline-tools.zip" -d "$ANDROID_HOME/.staging"
+  rm -rf "$ANDROID_HOME/cmdline-tools/latest" # a leftover would make mv nest
   mv "$ANDROID_HOME/.staging/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
   rm -rf "$ANDROID_HOME/.staging"
 fi

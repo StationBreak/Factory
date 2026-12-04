@@ -30,7 +30,7 @@ while IFS= read -r raw; do
   fi
   if has 'hookspath'; then
     # Only a plain read of the value is allowed; anything else mentioning hooksPath (-c, --config-env, config writes, comments) is denied.
-    has 'config[[:space:]]+(--get|--get-all|get)[[:space:]]+core\.hookspath[[:space:]]*$' || deny "core.hooksPath on a git command"
+    has 'config[[:space:]]+(--get|--get-all|get)[[:space:]]+core\.hookspath[[:space:]}]*$' || deny "core.hooksPath on a git command"
   fi
   if has '(^|[[:space:]])commit([[:space:]]|$)' && has '(^|[[:space:]])-[a-zA-Z]*n'; then
     deny "-n (no-verify) on git commit"

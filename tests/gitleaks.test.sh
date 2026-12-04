@@ -50,7 +50,7 @@ git -C "$work/altclone" config user.name t; git -C "$work/altclone" config user.
 echo y >"$work/altclone/y.txt"; git -C "$work/altclone" add -A; git -C "$work/altclone" commit -q -m y
 altreal="$(cd "$alt/.git/objects" && pwd -P)"
 (cd "$work/altclone" && PATH="$fakepath" "$bashbin" "$gl" HEAD~1 HEAD) >/dev/null 2>&1 || true
-check "alternates_are_mounted" "$(grep -qx -- "$altreal:$altreal:ro" "$FAKE_OUT"; echo $?)"
+check "alternates_are_mounted" "$(grep -qx -- "type=bind,src=$altreal,dst=/alt/0,readonly" "$FAKE_OUT" && grep -qx -- "GIT_ALTERNATE_OBJECT_DIRECTORIES=/alt/0" "$FAKE_OUT" && ! grep -qx -- "$altreal:$altreal:ro" "$FAKE_OUT"; echo $?)"
 echo "$work/does-not-exist" >>"$work/altclone/.git/objects/info/alternates"
 if (cd "$work/altclone" && PATH="$fakepath" "$bashbin" "$gl" HEAD~1 HEAD) >"$work/out" 2>&1; then rc=0; else rc=$?; fi
 check "unreadable_alternates_fail_closed" "$([ "$rc" -eq 1 ] && grep -q "alternates entry" "$work/out"; echo $?)"

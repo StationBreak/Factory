@@ -50,18 +50,21 @@ if command -v gitleaks >/dev/null 2>&1; then
 elif command -v docker >/dev/null 2>&1; then
   # Same absolute path in the container; the container's user doesn't own it, so tell git that one dir is safe.
   # A clone that borrows objects (objects/info/alternates) needs those dirs mounted too; one that cannot be read fails closed below.
-  mounts=()
+  mounts=() altenv="" n=0
   alt="$common/objects/info/alternates"
   if [ -f "$alt" ]; then
     while IFS= read -r a || [ -n "$a" ]; do
       [ -n "$a" ] || continue
       case "$a" in /*) ;; *) a="$common/objects/$a" ;; esac
       a="$(cd "$a" 2>/dev/null && pwd -P)" || { echo "factory-gitleaks: alternates entry $a is not readable; refusing a clean scan" >&2; exit 1; }
-      mounts+=(-v "$a:$a:ro")
+      # Mounted under /alt/<n>, never over an image path; the container finds them through the env var (no ":" in a mount spec).
+      mounts+=(--mount "type=bind,src=$a,dst=/alt/$n,readonly")
+      altenv="${altenv:+$altenv:}/alt/$n"
+      n=$((n + 1))
     done <"$alt"
   fi
   docker run --rm --network none --entrypoint sh -v "$common:$common:ro" ${mounts[@]+"${mounts[@]}"} -v "$cfg":/cfg:ro -w "$common" \
-    -e OPTS="$opts" -e RANGE="$range" -e WANT="$want" -e GITDIR="$common" \
+    -e OPTS="$opts" -e RANGE="$range" -e WANT="$want" -e GITDIR="$common" ${altenv:+-e GIT_ALTERNATE_OBJECT_DIRECTORIES="$altenv"} \
     "ghcr.io/gitleaks/gitleaks:v$version@$image_digest" -c '
       git config --global --add safe.directory "$GITDIR"
       got="$(git --git-dir="$GITDIR" rev-list --count "$RANGE" 2>/dev/null)" && [ "$got" = "$WANT" ] || {

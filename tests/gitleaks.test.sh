@@ -55,6 +55,13 @@ echo "$work/does-not-exist" >>"$work/altclone/.git/objects/info/alternates"
 if (cd "$work/altclone" && PATH="$fakepath" "$bashbin" "$gl" HEAD~1 HEAD) >"$work/out" 2>&1; then rc=0; else rc=$?; fi
 check "unreadable_alternates_fail_closed" "$([ "$rc" -eq 1 ] && grep -q "alternates entry" "$work/out"; echo $?)"
 
+# An alternates path with a comma cannot go in a --mount spec: refuse.
+mkdir -p "$work/comma,dir"
+cp "$work/altclone/.git/objects/info/alternates" "$work/alt.bak"
+head -n 1 "$work/alt.bak" >"$work/altclone/.git/objects/info/alternates"; echo "$work/comma,dir" >>"$work/altclone/.git/objects/info/alternates"
+if (cd "$work/altclone" && PATH="$fakepath" "$bashbin" "$gl" HEAD~1 HEAD) >"$work/out" 2>&1; then rc=0; else rc=$?; fi
+check "alternates_with_comma_refused" "$([ "$rc" -eq 1 ] && grep -q "comma or quote" "$work/out"; echo $?)"
+
 # Real scan in a linked worktree, skipped without gitleaks or docker.
 if command -v gitleaks >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then
   echo "AWS_KEY=AKIA$(printf 'ABCDEFGHIJKLMNOP')" >"$wt/secret.txt"

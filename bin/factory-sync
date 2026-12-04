@@ -81,7 +81,7 @@ vendor() {
   first="$(head -n 1 "$src" || true)"
   # Write beside the destination, then rename over it: a write never follows a link that was planted at $dest.
   out="$(mktemp "$(dirname "$dest")/.factory-sync.XXXXXX")"
-  if _vendor_to "$src" "$out" "$dest" "$first" && { if [ "$mode" = 100755 ]; then chmod 755 "$out"; else chmod 644 "$out"; fi; } && mv -f -- "$out" "$dest"; then
+  if _vendor_to "$src" "$out" "$dest" "$first" && { if [ "$mode" = 100755 ]; then chmod 755 "$out"; else chmod 644 "$out"; fi; } && mv -fT -- "$out" "$dest"; then
     return 0
   fi
   rm -f -- "$out"
@@ -89,12 +89,16 @@ vendor() {
 }
 
 # Refuses a destination that is a symlink or whose directory resolves outside the repo (lock paths and trees are untrusted).
+# Non-exiting: returns 1 with the reason on stderr when the directory of <path> resolves outside the repo.
+dir_in_repo() {
+  case "$(realpath -m -- "$(dirname "$1")")/" in
+    "$top"/*) return 0 ;;
+    *) echo "factory-sync: $1: its directory resolves outside the repository" >&2; return 1 ;;
+  esac
+}
 guard_dest() {
   if [ -L "$1" ]; then echo "factory-sync: refusing to write $1: it is a symlink" >&2; exit 1; fi
-  case "$(realpath -m -- "$(dirname "$1")")/" in
-    "$top"/*) ;;
-    *) echo "factory-sync: refusing to write $1: its directory resolves outside the repository" >&2; exit 1 ;;
-  esac
+  dir_in_repo "$1" || exit 1
 }
 
 _vendor_to() { # <src> <out> <dest> <first line of src>
@@ -150,6 +154,7 @@ while IFS= read -r path; do
   grep -qxF -- "$path" "$tmp/dests" && continue
   grep -qxF -- "$path" "$tmp/excluded" && continue # excluded paths are the repo's now, never deleted
   safe_path "$path" || { echo "factory-sync: ignoring unsafe lock path: $path" >&2; continue; }
+  dir_in_repo "$path" || { echo "factory-sync: skipping removal of $path" >&2; continue; } # never delete through a link out of the repo
   if ! rm -f -- "$path"; then
     # Keep it in the lock so --check still sees it, instead of orphaning it on disk.
     echo "factory-sync: could not remove $path; kept in the lock" >&2

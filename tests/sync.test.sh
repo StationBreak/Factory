@@ -246,4 +246,13 @@ check "sync_sets_hookspath_for_existing_pre_push" "$([ "$(git -C "$work/hk" conf
 # Vendored files get normal modes and no temp files are left behind.
 check "sync_modes_and_no_temp_leftovers" "$([ "$(stat -c %a "$work/s/.claude/factory/rubric.md")" = 644 ] && [ "$(stat -c %a "$work/s/.githooks/pre-push")" = 755 ] && [ -z "$(find "$work/s" -name ".factory-sync.*")" ]; echo $?)"
 
+# A lock path under a symlinked directory that leaves the repo is not removed.
+make_repo "$work/lk"
+(cd "$work/lk" && "$sync" --source "$fac") >/dev/null 2>&1
+mkdir -p "$work/lkout"; echo keep >"$work/lkout/coder.md"
+mv "$work/lk/.claude/agents" "$work/lk/.claude/agents.real"
+ln -s "$work/lkout" "$work/lk/.claude/agents"
+rc=0; (cd "$work/lk" && "$sync" --source "$fr") >/dev/null 2>"$work/err" || rc=$?
+check "sync_removal_skips_out_of_repo_dir" "$([ -f "$work/lkout/coder.md" ] && grep -q "skipping removal of .claude/agents/coder.md" "$work/err"; echo $?)"
+
 finish

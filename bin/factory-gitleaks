@@ -56,7 +56,9 @@ elif command -v docker >/dev/null 2>&1; then
     while IFS= read -r a || [ -n "$a" ]; do
       [ -n "$a" ] || continue
       case "$a" in /*) ;; *) a="$common/objects/$a" ;; esac
-      a="$(cd "$a" 2>/dev/null && pwd -P)" || { echo "factory-gitleaks: alternates entry $a is not readable; refusing a clean scan" >&2; exit 1; }
+      case "$a" in *,* | *\"*) echo "factory-gitleaks: alternates entry contains a comma or quote, which a mount spec cannot carry; refusing a clean scan" >&2; exit 1 ;; esac
+      entry="$a"
+      a="$(cd "$a" 2>/dev/null && pwd -P)" || { echo "factory-gitleaks: alternates entry $entry is not readable; refusing a clean scan" >&2; exit 1; }
       # Mounted under /alt/<n>, never over an image path; the container finds them through the env var (no ":" in a mount spec).
       mounts+=(--mount "type=bind,src=$a,dst=/alt/$n,readonly")
       altenv="${altenv:+$altenv:}/alt/$n"

@@ -225,4 +225,25 @@ rc=0; (cd "$work/rm" && "$sync" --source "$fr") >/dev/null 2>"$work/err" || rc=$
 chmod u+w "$work/rm/.claude/agents"
 check "sync_failed_removal_stays_in_lock" "$([ "$rc" -eq 1 ] && grep -q "  .claude/agents/coder.md" "$work/rm/.claude/factory.lock" && grep -q "could not remove" "$work/err"; echo $?)"
 
+# A symlink planted at a vendored path, or a symlinked directory out of the repo, is refused and nothing is written through it.
+make_repo "$work/ln"
+mkdir -p "$work/ln/.claude/factory"; echo precious >"$work/victim"
+ln -s "$work/victim" "$work/ln/.claude/factory/rubric.md"
+rc=0; (cd "$work/ln" && "$sync" --source "$fac") >/dev/null 2>"$work/err" || rc=$?
+check "sync_refuses_symlink_destination" "$([ "$rc" -eq 1 ] && grep -q "is a symlink" "$work/err" && [ "$(cat "$work/victim")" = precious ]; echo $?)"
+make_repo "$work/ld"
+mkdir -p "$work/outside"; ln -s "$work/outside" "$work/ld/.claude"
+rc=0; (cd "$work/ld" && "$sync" --source "$fac") >/dev/null 2>"$work/err" || rc=$?
+check "sync_refuses_dir_outside_repo" "$([ "$rc" -eq 1 ] && grep -q "outside the repository" "$work/err" && [ -z "$(ls -A "$work/outside")" ]; echo $?)"
+
+# hooksPath is set when .githooks/pre-push exists, even if this run vendored nothing for it (here: excluded).
+make_repo "$work/hk"
+mkdir -p "$work/hk/.githooks" "$work/hk/.claude"; echo '#!/bin/sh' >"$work/hk/.githooks/pre-push"
+echo 'exclude .githooks/pre-push' >"$work/hk/.claude/factory.config"
+(cd "$work/hk" && "$sync" --source "$fac") >/dev/null 2>&1
+check "sync_sets_hookspath_for_existing_pre_push" "$([ "$(git -C "$work/hk" config --get core.hooksPath)" = ".githooks" ]; echo $?)"
+
+# Vendored files get normal modes and no temp files are left behind.
+check "sync_modes_and_no_temp_leftovers" "$([ "$(stat -c %a "$work/s/.claude/factory/rubric.md")" = 644 ] && [ "$(stat -c %a "$work/s/.githooks/pre-push")" = 755 ] && [ -z "$(find "$work/s" -name ".factory-sync.*")" ]; echo $?)"
+
 finish

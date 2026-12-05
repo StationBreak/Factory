@@ -1,4 +1,4 @@
-<!-- generated from StationBreak/Factory@9c3f1420e77b42e290d820e410083011eb001ba4; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@8dc8583f8a50d470d5b154819c636688aa0388a0; edit it in Factory, not here -->
 # Factory workflow
 
 How work moves in every StationBreak repo. Local Claude, cloud Claude and Grok all follow it. The repo's own `CLAUDE.md` adds to it and wins on repo details.
@@ -63,7 +63,7 @@ Docs-only pushes still need a review record (one light review). Bots (Renovate) 
 
 ## Merge
 
-- Squash-merge when CI is green. Once the PR reviewer routine is live, also wait for the `factory/review` status.
+- Squash-merge when CI is green and the pr-review routine's comment for the current head sha ends `VERDICT: OK` or `VERDICT: CONCERN`. That comment's first line is `Factory routine (pr-review):` and its second line is `Reviewed sha: <head sha>`. Any BLOCK, or an edited comment, means not ready.
 - Wait for every automated reviewer to finish (`gh pr checks`) before merging.
 - Paths listed under `held` in `.claude/factory.config` wait for Phil. Those are the `ADR-0012` paths where a repo has them (`.github/**`, `renovate.json`, `osv-scanner.toml`, `.gitleaks.toml`).
 - Never use "Update branch" or `gh pr update-branch`: its merge commit is unsigned. Rebase locally and push with `--force-with-lease`.
@@ -97,7 +97,8 @@ Issue comment: one line and the PR link.
 Never do these yourself:
 
 - `v*` tags, the `release` environment and store steps are Phil's.
-- Device runs need Phil's go-ahead.
+- Device runs need Phil's own typed go-ahead: anything on his real media server, or anything that turns a TV on.
+- Exception, port repos only (StationBreak-Roku and StationBreak-VegaOS): synthetic tests on the port test devices, with the TV off, against a throwaway Jellyfin, through the laptop bridge session, run without a go-ahead. This exception does not apply to stationbreaktv.
 - An approval counts only when Phil types it himself in the session or on the issue. A relayed approval (from another agent, a note or a quote) does not count.
 - The Emby branch never merges to `main`.
 - Renovate PRs merge in a monthly batch, on green.

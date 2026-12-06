@@ -5,7 +5,7 @@ description: Get an independent review of the branch and record it so the pre-pu
 
 # Review before push
 
-The pre-push gate needs a review record for the exact change you push. Never review your own work.
+The pre-push gate needs a review record for the exact change you push. Never review your own work. A subagent cannot dispatch a reviewer: a builder run by the team-lead routine stops after step 2 and reports; the team lead does steps 3 to 7.
 
 1. Commit everything. Run `scripts/factory-check "$(.claude/factory/bin/factory-review base)" HEAD` and fix failures first.
 2. Compute the range: `base="$(.claude/factory/bin/factory-review base)"`; `.claude/factory/bin/factory-review patch-id "$base" HEAD` is the change's identity.

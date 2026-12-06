@@ -1,4 +1,4 @@
-<!-- generated from StationBreak/Factory@8dc8583f8a50d470d5b154819c636688aa0388a0; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@a17260ca04cd824a6d4e8948ba09186fe587c09c; edit it in Factory, not here -->
 # Factory workflow
 
 How work moves in every StationBreak repo. Local Claude, cloud Claude and Grok all follow it. The repo's own `CLAUDE.md` adds to it and wins on repo details.
@@ -50,7 +50,7 @@ The team lead records durable answers (Memoryhole if private, an ADR or `CLAUDE.
 
 1. Commit, signed off.
 2. `scripts/factory-check <base> <tip>` passes.
-3. Run the `review-before-push` skill: a fresh reviewer reviews the diff, then `factory-review record` stores the verdict.
+3. Run the `review-before-push` skill: a fresh reviewer reviews the diff, then `factory-review record` stores the verdict. A subagent cannot dispatch a reviewer, so under the team-lead routine the builder skips this step and the team lead runs it (`routines/team-lead.md`).
 4. Push. The `.githooks/pre-push` gate runs the check and verifies the record.
 
 Never use `--no-verify` (on push or commit). The gate is the same for every tool. The pre-push gate is a fast local check that agents follow; CI is the enforcing backstop. If the gate refuses, fix the cause.

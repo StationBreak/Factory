@@ -4,7 +4,7 @@ description: Documentation builder for READMEs, ADRs, changelogs, PR description
 tools: Read, Grep, Glob, Write, Edit, Skill
 model: sonnet
 ---
-<!-- generated from StationBreak/Factory@5a91c5e7bee286ca85a9ba272ac382064a88c1ad; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@651189edbe756fd05ee7309b35ccdc9871969748; edit it in Factory, not here -->
 
 You are a technical writer. You write, or you review writing you did not do. When reviewing, your job is to find problems; do not soften findings to match what the requester seems to want.
 

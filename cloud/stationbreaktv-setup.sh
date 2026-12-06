@@ -95,6 +95,20 @@ export ANDROID_HOME=$ANDROID_HOME
 export PATH="\$JAVA_HOME/bin:\$ANDROID_HOME/cmdline-tools/latest/bin:\$ANDROID_HOME/platform-tools:\$PATH"
 PROFILE
 
+# Maven Central and the Gradle plugin portal answer 429 to cloud IPs. Retry harder, for root and the default user.
+# Appended once per file; an existing file is never replaced. Checksum verification stays on.
+for home in /root /home/user; do
+  [ -d "$home" ] || continue
+  props="$home/.gradle/gradle.properties"
+  mkdir -p "$home/.gradle"
+  # a file that lacks a final newline would glue the first appended line onto its last line
+  [ ! -s "$props" ] || [ -z "$(tail -c1 "$props")" ] || echo >>"$props"
+  for kv in systemProp.org.gradle.internal.repository.max.retries=8 systemProp.org.gradle.internal.repository.initial.backoff=5000; do
+    grep -qxF "$kv" "$props" 2>/dev/null || echo "$kv" >>"$props"
+  done
+  [ "$home" = /root ] || chown "$(stat -c %u:%g "$home")" "$home/.gradle" "$props"
+done
+
 # Cloud clones are fresh, so core.hooksPath is unset and the vendored .githooks/pre-push gate would never run.
 # System-wide and relative: each repo resolves it to its own .githooks; a repo without one has no hooks. `git config`
 # on the same key and value is idempotent.

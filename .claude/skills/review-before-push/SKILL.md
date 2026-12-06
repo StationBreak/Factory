@@ -2,11 +2,11 @@
 name: review-before-push
 description: Get an independent review of the branch and record it so the pre-push gate passes. Use before every push.
 ---
-<!-- generated from StationBreak/Factory@a17260ca04cd824a6d4e8948ba09186fe587c09c; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@5a91c5e7bee286ca85a9ba272ac382064a88c1ad; edit it in Factory, not here -->
 
 # Review before push
 
-The pre-push gate needs a review record for the exact change you push. Never review your own work. A subagent cannot dispatch a reviewer: a builder run by the team-lead routine stops after step 2 and reports; the team lead does steps 3 to 7.
+The pre-push gate needs a review record for the exact change you push. Never review your own work. A subagent cannot dispatch a reviewer: a builder run by the team-lead routine does only steps 1 and 2 and reports; it never does steps 3 to 7 (no diff for review, no `factory-review record`, no push). The team lead does steps 3 to 7.
 
 1. Commit everything. Run `scripts/factory-check "$(.claude/factory/bin/factory-review base)" HEAD` and fix failures first.
 2. Compute the range: `base="$(.claude/factory/bin/factory-review base)"`; `.claude/factory/bin/factory-review patch-id "$base" HEAD` is the change's identity.

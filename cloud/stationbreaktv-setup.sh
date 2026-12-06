@@ -101,10 +101,12 @@ for home in /root /home/user; do
   [ -d "$home" ] || continue
   props="$home/.gradle/gradle.properties"
   mkdir -p "$home/.gradle"
+  # a file that lacks a final newline would glue the first appended line onto its last line
+  [ ! -s "$props" ] || [ -z "$(tail -c1 "$props")" ] || echo >>"$props"
   for kv in systemProp.org.gradle.internal.repository.max.retries=8 systemProp.org.gradle.internal.repository.initial.backoff=5000; do
     grep -qxF "$kv" "$props" 2>/dev/null || echo "$kv" >>"$props"
   done
-  [ "$home" = /root ] || chown -R "$(stat -c %u:%g "$home")" "$home/.gradle"
+  [ "$home" = /root ] || chown "$(stat -c %u:%g "$home")" "$home/.gradle" "$props"
 done
 
 # Cloud clones are fresh, so core.hooksPath is unset and the vendored .githooks/pre-push gate would never run.

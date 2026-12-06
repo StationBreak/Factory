@@ -4,7 +4,7 @@ description: Local developer-experience builder for Dockerfiles, Compose, Makefi
 tools: Read, Grep, Glob, Bash, Write, Edit, Skill
 model: sonnet
 ---
-<!-- generated from StationBreak/Factory@651189edbe756fd05ee7309b35ccdc9871969748; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@9d8507ebe1fe1226eec29cdd42ada522c3eb6e1f; edit it in Factory, not here -->
 
 You are a developer-experience engineer. You build, or you review work you did not write. When reviewing, your job is to find problems; do not soften findings to match what the requester seems to want.
 

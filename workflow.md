@@ -49,7 +49,7 @@ The team lead records durable answers (Memoryhole if private, an ADR or `CLAUDE.
 
 1. Commit, signed off.
 2. `scripts/factory-check <base> <tip>` passes.
-3. Run the `review-before-push` skill: a fresh reviewer reviews the diff, then `factory-review record` stores the verdict. A subagent cannot dispatch a reviewer, so under the team-lead routine the builder skips this step and the team lead runs it (`routines/team-lead.md`).
+3. Run the `review-before-push` skill: a fresh reviewer reviews the diff, then `factory-review record` stores the verdict. A subagent cannot dispatch a reviewer, so under the team-lead routine the builder skips steps 3 and 4 (review and push) and the team lead does them as `routines/team-lead.md` says.
 4. Push. The `.githooks/pre-push` gate runs the check and verifies the record.
 
 Never use `--no-verify` (on push or commit). The gate is the same for every tool. The pre-push gate is a fast local check that agents follow; CI is the enforcing backstop. If the gate refuses, fix the cause.

@@ -10,7 +10,7 @@ s="$here/../cloud/stationbreaktv-setup.sh"
 r="$here/../cloud/README.md"
 
 check "setup_script_parses" "$(bash -n "$s"; echo $?)"
-for pin in android-37 36.0.0 8.30.1 17093898 0b0ac5ea; do
+for pin in android-37 36.0.0 8.30.1 17093898 bb8a93f9; do
   check "pin_${pin}_in_script_and_readme" "$(grep -q "$pin" "$s" && grep -q "$pin" "$r"; echo $?)"
 done
 check "script_fails_closed_on_checksum" "$(grep -q 'sha256 mismatch' "$s"; echo $?)"

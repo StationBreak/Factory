@@ -54,7 +54,7 @@ The team lead records durable answers (Memoryhole if private, an ADR or `CLAUDE.
 
 Never use `--no-verify` (on push or commit). The gate is the same for every tool. The pre-push gate is a fast local check that agents follow; CI is the enforcing backstop. If the gate refuses, fix the cause.
 
-A BLOCK verdict goes to Phil verbatim. Only Phil clears it. `--override "<why>"` is only for a guardian BLOCK that Phil overrode; also write `Override: <guardian> - <reason>` in the PR body.
+A BLOCK verdict goes to Phil verbatim. Only Phil clears it. `--override "<why>"` is only for a guardian BLOCK that Phil overrode; also write `Override: <guardian> - <reason>` under Needs Phil in the PR body.
 
 A push that touches held paths needs a record made with `factory-review record ... --phil-approved "<Phil's typed words>"`. `--phil-approved` is only for held paths. Without it, file a `needs-phil` issue and move on to the next `ready` issue.
 

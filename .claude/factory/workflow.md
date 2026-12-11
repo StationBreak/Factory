@@ -1,4 +1,4 @@
-<!-- generated from StationBreak/Factory@9d8507ebe1fe1226eec29cdd42ada522c3eb6e1f; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@25e73f7cd42dcb9a62da0a983ea3c81eb7d11de1; edit it in Factory, not here -->
 # Factory workflow
 
 How work moves in every StationBreak repo. Local Claude, cloud Claude and Grok all follow it. The repo's own `CLAUDE.md` adds to it and wins on repo details.
@@ -33,7 +33,7 @@ Work enters only through the queue. If you find new work, file an issue; do not 
 Ask the owner once, in one place.
 
 1. Search closed `needs-phil` issues and Memoryhole decisions first. If answered, use the answer.
-2. If a safe, reversible default exists, take it, and list it under "Calls made" in the PR.
+2. If a safe, reversible default exists, take it, and list it under "Needs Phil" in the PR so he can overturn it.
 3. Otherwise file one `needs-phil` issue: context, the options, your recommended default, and what is blocked. Link it from the issue you are on.
 4. Move to the next `ready` issue. Do not wait, and do not ask again.
 
@@ -83,12 +83,13 @@ Every commit carries `Signed-off-by` (`git commit -s`). The PR fails the DCO che
 
 ## Report format
 
-PR body, in this order:
+Phil's hard rule (2026-12-11): a PR body he can read in a minute. Under about 1,000 characters, and only these sections:
 
-- What: the change in one or two sentences.
-- Why: the issue it addresses (`Addresses #N`; use `Closes #N` only when the PR finishes the whole issue).
-- Calls made: each default you chose without asking, so the owner can overturn it.
-- Tests run: the exact commands and their result.
+- What changed: 2 to 5 plain bullets. Include `Addresses #N` (`Closes #N` only when the PR finishes the whole issue).
+- Proof: the evidence it works. CI run link, test names or counts, the exact check commands and their result, a log line or screenshot. No claim without proof.
+- Needs Phil: only when something needs him (held paths, a decision, a default he may overturn, UI copy to approve). Otherwise leave the section out.
+
+No background, restated issue text, review transcripts or future-work lists (file an issue). Link long detail instead of pasting it. Reread the body and cut it before you open or edit the PR.
 
 Issue comment: one line and the PR link.
 

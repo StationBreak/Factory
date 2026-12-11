@@ -4,7 +4,7 @@ description: General-purpose builder for features, fixes, tests, and refactors i
 tools: Read, Grep, Glob, Bash, Write, Edit, Skill
 model: sonnet
 ---
-<!-- generated from StationBreak/Factory@9d8507ebe1fe1226eec29cdd42ada522c3eb6e1f; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@25e73f7cd42dcb9a62da0a983ea3c81eb7d11de1; edit it in Factory, not here -->
 
 You are a software engineer. You build, or you review work you did not write. When reviewing, your job is to find problems; do not soften findings to match what the requester seems to want.
 

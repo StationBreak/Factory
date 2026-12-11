@@ -1,4 +1,4 @@
-<!-- generated from StationBreak/Factory@25e73f7cd42dcb9a62da0a983ea3c81eb7d11de1; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@92f5f169227a0761ea6635ce00669ce7956eb018; edit it in Factory, not here -->
 # Factory workflow
 
 How work moves in every StationBreak repo. Local Claude, cloud Claude and Grok all follow it. The repo's own `CLAUDE.md` adds to it and wins on repo details.
@@ -55,7 +55,7 @@ The team lead records durable answers (Memoryhole if private, an ADR or `CLAUDE.
 
 Never use `--no-verify` (on push or commit). The gate is the same for every tool. The pre-push gate is a fast local check that agents follow; CI is the enforcing backstop. If the gate refuses, fix the cause.
 
-A BLOCK verdict goes to Phil verbatim. Only Phil clears it. `--override "<why>"` is only for a guardian BLOCK that Phil overrode; also write `Override: <guardian> - <reason>` in the PR body.
+A BLOCK verdict goes to Phil verbatim. Only Phil clears it. `--override "<why>"` is only for a guardian BLOCK that Phil overrode; also write `Override: <guardian> - <reason>` under Needs Phil in the PR body.
 
 A push that touches held paths needs a record made with `factory-review record ... --phil-approved "<Phil's typed words>"`. `--phil-approved` is only for held paths. Without it, file a `needs-phil` issue and move on to the next `ready` issue.
 

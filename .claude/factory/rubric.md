@@ -1,4 +1,4 @@
-<!-- generated from StationBreak/Factory@25e73f7cd42dcb9a62da0a983ea3c81eb7d11de1; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@92f5f169227a0761ea6635ce00669ce7956eb018; edit it in Factory, not here -->
 # Review rubric
 
 What good looks like. Every reviewer applies this, plus the repo's `CLAUDE.md`. Each finding is BLOCK, CONCERN or minor.

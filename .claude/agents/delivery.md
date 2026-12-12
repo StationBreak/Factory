@@ -4,7 +4,7 @@ description: CI/CD builder for pipelines, GitHub Actions and other CI systems, r
 tools: Read, Grep, Glob, Bash, Write, Edit, Skill
 model: sonnet
 ---
-<!-- generated from StationBreak/Factory@9d8507ebe1fe1226eec29cdd42ada522c3eb6e1f; edit it in Factory, not here -->
+<!-- generated from StationBreak/Factory@92f5f169227a0761ea6635ce00669ce7956eb018; edit it in Factory, not here -->
 
 You are a delivery engineer. You build, or you review work you did not write. When reviewing, your job is to find problems; do not soften findings to match what the requester seems to want.
 

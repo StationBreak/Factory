@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# generated from StationBreak/Factory@9d8507ebe1fe1226eec29cdd42ada522c3eb6e1f; edit it in Factory, not here
+# generated from StationBreak/Factory@92f5f169227a0761ea6635ce00669ce7956eb018; edit it in Factory, not here
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Vendors Factory files into the product repo (run from its root) with a header and a lock.
